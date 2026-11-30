@@ -21,28 +21,37 @@ struct GameSettingsSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
-                Section {
-                    LabeledContent("Title-ID") {
-                        Text(settings.titleId)
-                            .font(.body.monospaced())
-                            .textSelection(.enabled)
-                    }
-                } header: {
-                    Text(settings.gameName.isEmpty ? tr("Spiel", "Game") : settings.gameName)
-                        .font(.headline)
-                } footer: {
-                    headerFooter
-                }
+            sheetHeader
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
 
+            Divider()
+
+            Form {
                 if let game = matchingGame {
-                    Section(tr("nxnative-Build-Status", "nxnative Build Status")) {
-                        LabeledContent(tr("Status", "Status")) {
-                            HStack(spacing: 6) {
-                                Image(systemName: game.updateStatus.statusIcon)
-                                    .foregroundStyle(game.updateStatus.statusColor)
-                                Text(game.updateStatus.statusTitle)
-                                    .font(.body.weight(.medium))
+                    Section {
+                        HStack(spacing: 8) {
+                            Image(systemName: game.updateStatus.statusIcon)
+                                .foregroundStyle(game.updateStatus.statusColor)
+                            Text(game.updateStatus.statusTitle)
+                                .font(.body.weight(.medium))
+                            Spacer()
+                            if game.updateStatus.isUpdateAvailable {
+                                Button {
+                                    router.showingGameSettings = false
+                                    router.statusTargetGame = game
+                                } label: {
+                                    Label(
+                                        game.updateStatus.isAppUpdateSufficient
+                                            ? tr("App aktualisieren …", "Update App…")
+                                            : tr("Neu kompilieren …", "Recompile…"),
+                                        systemImage: game.updateStatus.isAppUpdateSufficient
+                                            ? "arrow.up.circle.fill"
+                                            : "arrow.triangle.2.circlepath"
+                                    )
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
                             }
                         }
                         Text(game.updateStatus.tooltip)
@@ -58,23 +67,16 @@ struct GameSettingsSheet: View {
                                     .font(.body.monospaced())
                             }
                         }
-                        if game.updateStatus.isUpdateAvailable {
-                            Button {
-                                router.showingGameSettings = false
-                                router.statusTargetGame = game
-                            } label: {
-                                Label(
-                                    game.updateStatus.isAppUpdateSufficient
-                                        ? tr("App jetzt aktualisieren …", "Update App Now…")
-                                        : tr("Jetzt neu kompilieren …", "Recompile Now…"),
-                                    systemImage: game.updateStatus.isAppUpdateSufficient
-                                        ? "arrow.up.circle.fill"
-                                        : "arrow.triangle.2.circlepath"
-                                )
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                        }
+                    } header: {
+                        Text(tr("nxnative-Build-Status", "nxnative Build Status"))
+                    } footer: {
+                        headerFooter
+                    }
+                } else {
+                    Section {
+                        EmptyView()
+                    } footer: {
+                        headerFooter
                     }
                 }
 
@@ -96,7 +98,31 @@ struct GameSettingsSheet: View {
 
             bottomBar
         }
-        .frame(width: 580, height: 640)
+        .frame(width: 560, height: 540)
+    }
+
+    // MARK: Fixed Sheet Header
+
+    private var sheetHeader: some View {
+        HStack(spacing: 12) {
+            if let game = matchingGame {
+                Image(nsImage: game.icon)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 36, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(settings.gameName.isEmpty ? tr("Spiel", "Game") : settings.gameName)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(settings.titleId)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Spacer()
+        }
     }
 
     // MARK: Header
@@ -170,12 +196,15 @@ struct GameSettingsSheet: View {
             } else {
                 switch row.kind {
                 case .choice:
+                    let useSegmented = row.choices.count <= 3 && row.choices.allSatisfy {
+                        row.localizedChoiceLabel(value: $0.value, originalLabel: $0.label).count <= 12
+                    }
                     Picker(row.localizedLabel, selection: value) {
                         ForEach(row.choices, id: \.value) { option in
                             Text(row.localizedChoiceLabel(value: option.value, originalLabel: option.label)).tag(option.value)
                         }
                     }
-                    .modifier(ChoicePickerStyle(segmented: row.choices.count <= 3))
+                    .modifier(ChoicePickerStyle(segmented: useSegmented))
                 case .toggle:
                     Toggle(row.localizedLabel, isOn: Binding(
                         get: { value.wrappedValue == row.onValue },

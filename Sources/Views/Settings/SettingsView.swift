@@ -24,6 +24,7 @@ struct SettingsView: View {
 struct GeneralSettingsView: View {
     @ObservedObject private var lang = LanguageManager.shared
     @EnvironmentObject private var prefs: AppPreferences
+    @EnvironmentObject private var library: GameLibraryManager
     @EnvironmentObject private var updater: UpdateManager
     @EnvironmentObject private var setupChecker: SetupChecker
     @EnvironmentObject private var importManager: ImportBatchManager
@@ -50,6 +51,14 @@ struct GeneralSettingsView: View {
                 Toggle(tr("Fehlende Spiel-Icons bei Nintendo suchen", "Look Up Missing Game Icons at Nintendo"), isOn: $prefs.searchMissingIcons)
                     .help(tr("Bringen die Spieldateien kein Icon mit (NUP, Dump), lädt NXNative Hub das Icon über die Title-ID von Nintendo. Gesendet wird nur die Title-ID.",
                              "When the game files carry no icon (NUP, dump), NXNative Hub loads it from Nintendo by the title ID. Only the title ID is sent."))
+                Toggle(tr("Prewarm-Shader automatisch im Hintergrund aktualisieren", "Automatically Update Prewarm Shaders in Background"), isOn: $prefs.autoUpdatePrewarmLists)
+                    .help(tr("Lädt neue Community-Prewarm-Listen (pso_manifest.tsv.gz) für installierte Spiele automatisch im Hintergrund von GitHub herunter, ohne die App neu zu bauen.",
+                             "Automatically downloads updated community prewarm lists (pso_manifest.tsv.gz) for installed games from GitHub in the background without rebuilding."))
+                    .onChange(of: prefs.autoUpdatePrewarmLists) { _, enabled in
+                        if enabled {
+                            PrewarmManifestUpdater.syncAllInBackground(games: library.games, force: true)
+                        }
+                    }
             } footer: {
                 Text(tr("Spiele werden direkt mit den gewählten Einstellungen gestartet, ohne das nxnative-Startfenster zu öffnen. Die Spielsprache wird für neue Builds und den Stapel-Import verwendet.",
                         "Games launch directly with configured settings without opening the nxnative start window. The game language is used for new builds and batch imports."))
@@ -172,9 +181,55 @@ struct GeneralSettingsView: View {
 
 struct LibrarySettingsView: View {
     @EnvironmentObject private var library: GameLibraryManager
+    @EnvironmentObject private var importManager: ImportBatchManager
 
     var body: some View {
         Form {
+            Section {
+                HStack {
+                    Image(systemName: importManager.isReadOnlySource ? "externaldrive" : "tray")
+                        .foregroundStyle(.secondary)
+                    Text(importManager.activeSourceDisplayPath)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                    Spacer()
+                    if importManager.isReadOnlySource {
+                        Button(tr("Standard", "Default")) {
+                            importManager.setImportSource(nil)
+                        }
+                        .disabled(importManager.isConverting)
+                    }
+                    Button(tr("Auswählen …", "Choose…")) {
+                        if let url = FilePanels.chooseFolders(
+                            multiple: false,
+                            prompt: tr("Auswählen", "Choose"),
+                            message: tr("NSP/NUP-Ordner (z. B. USB-Laufwerk) auswählen – wird nur gelesen",
+                                        "Choose NSP/NUP folder (e.g. USB drive) – read-only")
+                        ).first {
+                            importManager.setImportSource(url)
+                        }
+                    }
+                    .disabled(importManager.isConverting)
+                }
+                if importManager.isReadOnlySource {
+                    let isMounted = importManager.activeSourceExists
+                    Label(
+                        isMounted
+                            ? tr("Verbunden – schreibgeschützt (es werden keine Dateien verändert)", "Connected – read-only (no files are changed)")
+                            : tr("Nicht verbunden – USB-Stick erneut anschließen", "Not connected – reconnect the drive"),
+                        systemImage: isMounted ? "lock.circle.fill" : "exclamationmark.triangle.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(isMounted ? Color.green : Color.orange)
+                }
+            } header: {
+                Text(tr("NSP/NUP-Quelle (z. B. USB-Laufwerk)", "NSP/NUP Source (e.g. USB Drive)"))
+            } footer: {
+                Text(tr("Standardmäßig ~/NXNative/Import. Ein eigener Ordner wird ausschließlich gelesen: Umwandlungen laufen in einem lokalen Arbeitsordner, auf dem Medium wird nichts verschoben oder gelöscht.",
+                        "Defaults to ~/NXNative/Import. A custom folder is only read: conversions run in a local work folder, and nothing on the drive is moved or deleted."))
+            }
+
             Section {
                 if library.customFolders.isEmpty {
                     Text(tr("Keine zusätzlichen Ordner", "No additional folders"))

@@ -60,6 +60,7 @@ final class AppPreferences: ObservableObject {
         static let skipGameLauncher = "skipGameLauncher"
         static let libraryViewMode = "libraryViewMode"
         static let coverSize = "libraryCoverSize"
+        static let autoUpdatePrewarmLists = "autoUpdatePrewarmLists"
     }
 
     @Published var prodKeysPath: String {
@@ -88,6 +89,11 @@ final class AppPreferences: ObservableObject {
         didSet { UserDefaults.standard.set(searchMissingIcons, forKey: "searchMissingIcons") }
     }
 
+    /// Automatically download community prewarm shader lists (pso_manifest.tsv.gz) from GitHub in the background.
+    @Published var autoUpdatePrewarmLists: Bool {
+        didSet { UserDefaults.standard.set(autoUpdatePrewarmLists, forKey: Keys.autoUpdatePrewarmLists) }
+    }
+
     /// Whether to skip the game's start / settings window when launching.
     @Published var skipGameLauncher: Bool {
         didSet { UserDefaults.standard.set(skipGameLauncher, forKey: Keys.skipGameLauncher) }
@@ -108,6 +114,7 @@ final class AppPreferences: ObservableObject {
         notifyWhenBuildsFinish = defaults.object(forKey: Keys.notifyBuilds) as? Bool ?? true
         skipGameLauncher = defaults.object(forKey: Keys.skipGameLauncher) as? Bool ?? true
         searchMissingIcons = defaults.object(forKey: "searchMissingIcons") as? Bool ?? true
+        autoUpdatePrewarmLists = defaults.object(forKey: Keys.autoUpdatePrewarmLists) as? Bool ?? true
         prodKeysPath = defaults.string(forKey: Keys.prodKeys) ?? ""
         customRepoPath = defaults.string(forKey: NXPaths.customRepoPathKey) ?? ""
         let savedLanguage = defaults.string(forKey: Keys.gameLanguage)

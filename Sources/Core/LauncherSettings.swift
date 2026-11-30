@@ -124,6 +124,16 @@ struct LauncherSetting: Decodable, Identifiable, Equatable {
             return tr("Späte Frames halten", "Hold Frames When Late")
         case "DM_METAL_HUD":
             return tr("Metal-Performance-HUD", "Performance HUD")
+        case "DM_HDR":
+            return tr("HDR-Ausgabe", "HDR Output")
+        case "DM_NVN_ANISO":
+            return tr("Texturfilterung (Anisotropie)", "Texture Filtering (Anisotropy)")
+        case "DM_MIC":
+            return tr("Mikrofon", "Microphone")
+        case "DM_MIC_GAIN":
+            return tr("Mikrofon-Verstärkung", "Microphone Gain")
+        case "DM_ROTATION":
+            return tr("Ausrichtung", "Rotation")
         default:
             return label
         }
@@ -159,6 +169,21 @@ struct LauncherSetting: Decodable, Identifiable, Equatable {
         case "DM_SW2":
             return tr("Unterstützt Joy-Con 2 und Pro Controller 2 über Bluetooth (beim Spielstart Sync-Taste gedrückt halten).",
                       "Plays Joy-Con 2 and Pro Controller 2 over Bluetooth.")
+        case "DM_HDR":
+            return tr("Helleres, kontrastreicheres Bild auf einem HDR-Display (EDR). Erhöht den Stromverbrauch.",
+                      "Brighter picture on an HDR (EDR) screen. A brighter screen uses more power.")
+        case "DM_NVN_ANISO":
+            return tr("Schärfere Böden und Wände in flachem Blickwinkel. 16× kostet auf dem Mac kaum Leistung.",
+                      "Sharper ground and walls seen at an angle. 16× costs little on a Mac.")
+        case "DM_MIC":
+            return tr("Erlaubt dem Spiel Zugriff auf dein Mikrofon (z. B. für die Okarina). macOS fragt beim Start einmalig nach.",
+                      "Lets the game hear your microphone. macOS asks for access when you launch with this enabled.")
+        case "DM_PICTURE_FIT":
+            return tr("„Ausfüllen“ skaliert das 16:9-Bild bildschirmfüllend und schneidet Ränder ab.",
+                      "Fill crops the game's 16:9 picture to cover the screen.")
+        case "DM_SCREEN_ASPECT":
+            return tr("Höhere Bildformate (z. B. 16:10) rendern mehr Pixel und können GPU-Last und Wärme leicht erhöhen.",
+                      "Taller shapes render more pixels and can increase GPU time and heat.")
         default:
             return note
         }
@@ -183,6 +208,24 @@ struct LauncherSetting: Decodable, Identifiable, Equatable {
             return tr("Spiel-eigen (Original)", "Game's own (Original)")
         case ("DM_UPSCALER", "metalfx"):
             return "MetalFX"
+        case ("DM_HDR", "0"):
+            return tr("Aus", "Off")
+        case ("DM_HDR", "1"):
+            return "BT.2446 (Auto-HDR)"
+        case ("DM_HDR", "2"):
+            return tr("Spiel-HDR (Nativ)", "Game's HDR (Native)")
+        case ("DM_NVN_ANISO", "0"):
+            return tr("Spielstandard", "Game Default")
+        case ("DM_PICTURE_FIT", "fit"):
+            return tr("Einpassen", "Fit")
+        case ("DM_PICTURE_FIT", "fill"):
+            return tr("Ausfüllen (Zuschnitt)", "Fill (Crop)")
+        case ("DM_SCREEN_ASPECT", "0"):
+            return tr("16:9 (Switch)", "16:9 (Switch)")
+        case ("DM_SCREEN_ASPECT", "1.6"):
+            return tr("MacBook (16:10)", "MacBook (16:10)")
+        case ("DM_SCREEN_ASPECT", "auto"):
+            return tr("Bildschirm anpassen", "Match Screen")
         default:
             return originalLabel
         }

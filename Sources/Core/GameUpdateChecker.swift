@@ -17,7 +17,10 @@ enum GameUpdateChecker {
         "c1_full.tsv",
         "cb_extent.tsv",
         "pso_manifest.tsv",
+        "pso_manifest.tsv.gz",
         "pso_pairs.tsv",
+        "mesh_pairs.tsv",
+        "mesh_pairs.tsv.gz",
         "shader_facts.tsv",
         "shader_seen.tsv",
         "shader_map.tsv.conflicts.tsv"

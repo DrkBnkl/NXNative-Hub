@@ -116,6 +116,7 @@ final class GameLibraryManager: ObservableObject {
             DispatchQueue.main.async {
                 self.games = found
                 self.isScanning = false
+                PrewarmManifestUpdater.syncAllInBackground(games: found)
                 if self.rescanRequested {
                     let nextForce = self.rescanForceRecheck
                     self.rescanRequested = false

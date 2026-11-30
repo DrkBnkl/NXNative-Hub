@@ -30,6 +30,7 @@ cp "$DIR/Info.plist" "$APP_PATH/Contents/Info.plist"
 swiftc -parse-as-library -O -sdk "$(xcrun --show-sdk-path)" \
   -target arm64-apple-macos14.0 \
   -module-name NXNativeHub \
+  -lz \
   "${SOURCES[@]}" \
   -o "$APP_PATH/Contents/MacOS/NXNativeGUI"
 

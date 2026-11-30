@@ -25,7 +25,7 @@ graph TD
 |---|---|---|
 | **App** (`Sources/App`) | Application lifecycle, scene declarations, top-level commands, menu actions | `NXNativeHubApp`, `AppRouter`, `AppCommands`, `GameActions` |
 | **Views** (`Sources/Views`) | Declarative SwiftUI views, sheets, forms, and status inspectors | `ContentView`, `LibraryView`, `BuilderView`, `ImportView`, `GameSettingsSheet`, `GameStatusSheet`, `SettingsView` |
-| **Managers** (`Sources/Managers`) | Core application state, business logic, asynchronous coordination (`ObservableObject`) | `GameLibraryManager`, `BuildManager`, `ImportBatchManager`, `UpdateManager`, `ActiveBuildMonitor`, `GameSettingsModel`, `SetupChecker`, `AppPreferences`, `GameDiagnostics` |
+| **Managers** (`Sources/Managers`) | Core application state, business logic, asynchronous coordination (`ObservableObject`) | `GameLibraryManager`, `BuildManager`, `ImportBatchManager`, `UpdateDropManager`, `UpdateManager`, `ActiveBuildMonitor`, `GameSettingsModel`, `SetupChecker`, `AppPreferences`, `GameDiagnostics` |
 | **Models** (`Sources/Models`) | Immutable models, data structures, status evaluation | `InstalledGame`, `TargetPlatform`, `ProfileDatabase`, `GameMetaDetector`, `GameUpdateStatus` |
 | **Core** (`Sources/Core`) | Process execution, parsing, filesystem paths, localization, update calculations | `NXPaths`, `CommandRunner`, `StreamingProcess`, `BuildEvent`, `BuildTimeline`, `GameIconStore`, `NintendoIconSearch`, `BuildFailureTracker`, `LiveLogWriter`, `EnvFile`, `LauncherSettingsList`, `SavedChoices`, `ProdKeysFile`, `Notifier`, `SwitchTitleID`, `NUPReader`, `DumpFolderReader`, `GameSourceKind`, `GameUpdateChecker`, `GameSourceLocator`, `BuildWorkFolder`, `tr()` |
 
@@ -47,6 +47,7 @@ All external processes are executed with explicit argument arrays—never interp
 | Utility | Caller | Execution Bridge | Role |
 |---|---|---|---|
 | `scripts/build_ipa_from_nsp.py` | `BuildManager`, `ImportBatchManager` | `StreamingProcess` | Compiles game dump to `.app` bundle, reporting `--progress json` events |
+| `dm/tools/nx_extract_bin/nx_extract --contents` | `UpdatePackageInspector` (`UpdateDropManager`) | `CommandRunner` | Content type, title ID and version of dropped update packages and the base game's packages |
 | `git`, `pip` | `UpdateManager` | `CommandRunner` | Fetches updates and installs dependency packages |
 | `ps` | `ActiveBuildMonitor` | `CommandRunner` | Polls active processes every 2.5 seconds to track background or Terminal-initiated builds |
 | `lsof` | `ActiveBuildMonitor` | `CommandRunner` | Finds the file a Terminal build writes its output to (`> file` or `\| tee file`); `LogFollower` reads it incrementally into a `BuildTimeline` for the live log |

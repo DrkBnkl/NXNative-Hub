@@ -73,12 +73,14 @@ struct ImportView: View {
     @EnvironmentObject private var prefs: AppPreferences
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var buildManager: BuildManager
+    @EnvironmentObject private var updateDrop: UpdateDropManager
 
     @ObservedObject private var iconManager = PackageIconManager.shared
     @AppStorage("nspNupSortOrder") private var sortOrderRaw: String = PackageSortOrder.nameAsc.rawValue
     @State private var filter: PackageFilter = .all
     @State private var searchText = ""
     @State private var showConvertConfirmation = false
+    @State private var isDropTargeted = false
 
     private var sortOrder: PackageSortOrder {
         PackageSortOrder(rawValue: sortOrderRaw) ?? .nameAsc
@@ -191,6 +193,29 @@ struct ImportView: View {
             }
             content
         }
+            .overlay {
+                if isDropTargeted && importManager.isReadOnlySource {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8]))
+                        .background(Color.accentColor.opacity(0.06))
+                        .overlay {
+                            Label(tr("Update-NSP hier ablegen – wird geprüft und in den Spielordner kopiert",
+                                     "Drop an update NSP here – it is checked and copied into the game folder"),
+                                  systemImage: "arrow.down.doc")
+                                .font(.headline)
+                                .padding(12)
+                                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                        .padding(6)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: handleUpdateDrop)
+            .sheet(isPresented: Binding(get: { updateDrop.isPresented },
+                                        set: { if !$0 { updateDrop.cancelAll() } })) {
+                UpdateDropSheet()
+                    .interactiveDismissDisabled()
+            }
             .navigationTitle(SidebarItem.packages.title)
             .navigationSubtitle(subtitleText)
             .searchable(text: $searchText, placement: .toolbar, prompt: tr("NSP/NUP durchsuchen", "Search NSP/NUP"))
@@ -289,8 +314,8 @@ struct ImportView: View {
                         Label(tr("Schreibgeschützt", "Read-only"), systemImage: "lock.shield.fill")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.green)
-                            .help(tr("Dateien auf dem externen Medium werden niemals verändert, verschoben oder gelöscht.",
-                                     "Files on the external volume are never modified, moved, or deleted."))
+                            .help(tr("Dateien auf dem externen Medium werden nicht verändert. Einzige Ausnahme: ein hineingezogenes Update, das alle Prüfungen besteht und das du bestätigst.",
+                                     "Files on the external volume are not changed. The only exception: an update you drop here that passes every check and that you confirm."))
                     }
                 }
                 Text(importManager.activeSourceDisplayPath)
@@ -340,6 +365,31 @@ struct ImportView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+
+    /// Update NSPs dropped onto an external source: checked, then copied into the base game's folder.
+    private func handleUpdateDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard importManager.isReadOnlySource, importManager.activeSourceExists,
+              !importManager.isConverting, !providers.isEmpty else { return false }
+        let root = importManager.activeImportFolderURL
+        let keys = prefs.prodKeysPath
+        let group = DispatchGroup()
+        var urls: [URL] = []
+        let lock = NSLock()
+        for provider in providers {
+            group.enter()
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                if let url = url {
+                    lock.lock(); urls.append(url); lock.unlock()
+                }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            updateDrop.handleDrop(urls.sorted { $0.lastPathComponent < $1.lastPathComponent },
+                                  root: root, prodKeysPath: keys)
+        }
+        return true
     }
 
     private func chooseExternalImportFolder() {

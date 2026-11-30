@@ -51,6 +51,7 @@ struct NXNativeHubApp: App {
     @StateObject private var gameSettings = GameSettingsModel()
     @StateObject private var buildMonitor = ActiveBuildMonitor()
     @StateObject private var importManager = ImportBatchManager()
+    @StateObject private var updateDrop = UpdateDropManager()
     @StateObject private var setupChecker = SetupChecker()
     @StateObject private var gamepad = GamepadManager.shared
 
@@ -66,6 +67,7 @@ struct NXNativeHubApp: App {
                 .environmentObject(gameSettings)
                 .environmentObject(buildMonitor)
                 .environmentObject(importManager)
+                .environmentObject(updateDrop)
                 .environmentObject(setupChecker)
                 .environmentObject(gamepad)
                 .onAppear {

@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Add updates by drag and drop (USB source)**: drop an update NSP/NSZ onto the NSP/NUP view. It is checked first (complete container, NCA checksums, content meta via `nx_extract`: must be an update, the base game must be on the drive, and it must be newer than the update already there). Only then, after confirmation, it is copied into the game's folder as `<Game> [<ID>][v<version>].nsp` and verified; replaced updates and macOS `._` files go to the Trash.
+
 ## [1.7.0] – 2026-11-24
 
 ### Added

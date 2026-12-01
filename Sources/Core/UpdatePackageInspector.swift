@@ -65,12 +65,18 @@ enum UpdatePackageInspector {
             let offset = table.u64(at: base)
             let size = table.u64(at: base + 8)
             let nameOffset = Int(table.u32(at: base + 16))
+            // Garbage in a damaged header must not overflow (which would stop the app).
+            let (start, startOverflow) = dataStart.addingReportingOverflow(offset)
+            let (_, endOverflow) = start.addingReportingOverflow(size)
+            guard !startOverflow, !endOverflow else {
+                throw InspectionError.message(tr("Ungültige Dateitabelle im NSP", "Invalid file table in the NSP"))
+            }
             guard nameOffset < strings.count else {
                 throw InspectionError.message(tr("Ungültiger Dateiname im NSP", "Invalid file name in the NSP"))
             }
             let nameBytes = strings[strings.startIndex + nameOffset..<strings.endIndex].prefix { $0 != 0 }
             entries.append(PFS0Entry(name: String(decoding: nameBytes, as: UTF8.self),
-                                     offset: dataStart + offset,
+                                     offset: start,
                                      size: size))
         }
 

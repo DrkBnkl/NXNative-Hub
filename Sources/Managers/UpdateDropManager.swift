@@ -58,9 +58,14 @@ final class UpdateDropManager: ObservableObject {
 
     var isPresented: Bool { phase != .idle }
 
-    private var queue: [URL] = []
-    private var root: URL?
-    private var prodKeysPath = ""
+    /// A dropped file together with the source it was dropped onto.
+    private struct QueuedFile {
+        let url: URL
+        let root: URL
+        let prodKeysPath: String
+    }
+
+    private var queue: [QueuedFile] = []
     private let work = DispatchQueue(label: "org.nxnative.updateDrop", qos: .userInitiated)
 
     static func isCandidate(_ url: URL) -> Bool {
@@ -71,11 +76,13 @@ final class UpdateDropManager: ObservableObject {
     func handleDrop(_ urls: [URL], root: URL, prodKeysPath: String) {
         let files = urls.filter(Self.isCandidate)
         guard !files.isEmpty else { return }
-        self.root = root
-        self.prodKeysPath = prodKeysPath
-        queue.append(contentsOf: files)
-        queuedCount = max(0, queue.count - 1)
-        if phase == .idle { analyzeNext() }
+        queue.append(contentsOf: files.map { QueuedFile(url: $0, root: root, prodKeysPath: prodKeysPath) })
+        if phase == .idle {
+            analyzeNext()
+        } else {
+            // The file on screen has already left the queue: everything in it is still waiting.
+            queuedCount = queue.count
+        }
     }
 
     /// Closes the current result and moves on to the next queued file.
@@ -99,17 +106,19 @@ final class UpdateDropManager: ObservableObject {
         resultText = ""
         resultIsError = false
         progress = 0
-        guard !queue.isEmpty, let root = root else {
+        guard !queue.isEmpty else {
             phase = .idle
             queuedCount = 0
             return
         }
-        let file = queue.removeFirst()
+        let next = queue.removeFirst()
+        let file = next.url
+        let root = next.root
+        let keys = next.prodKeysPath
         queuedCount = queue.count
         fileName = file.lastPathComponent
         stepText = tr("Datei wird geprüft …", "Checking file…")
         phase = .analyzing
-        let keys = prodKeysPath
 
         work.async { [weak self] in
             guard let self = self else { return }
@@ -210,10 +219,11 @@ final class UpdateDropManager: ObservableObject {
 
         // 4. Base game on the drive
         step(tr("Basisspiel wird gesucht …", "Looking for the base game…"), 1)
-        let related = packageFiles(belongingTo: baseId, under: root, excluding: file)
-        let folders = Dictionary(grouping: related, by: { $0.deletingLastPathComponent().standardizedFileURL })
-        var baseFolders: [(folder: URL, patches: [(url: URL, version: Int)])] = []
-        for (folder, files) in folders {
+        let candidates = packageFiles(belongingTo: baseId, under: root, excluding: file)
+        let folders = Dictionary(grouping: candidates, by: { $0.url.deletingLastPathComponent().standardizedFileURL })
+        var baseFolders: [BaseFolder] = []
+        for (folder, group) in folders {
+            let files = group.map(\.url)
             let lists: [[PackageContent]]
             do {
                 lists = try UpdatePackageInspector.contents(of: files, prodKeysPath: prodKeysPath)
@@ -223,16 +233,36 @@ final class UpdateDropManager: ObservableObject {
             } catch {
                 return .failure(.message(error.localizedDescription))
             }
-            let hasBase = lists.contains { $0.contains { $0.type == "Application" && $0.titleId == baseId } }
-            guard hasBase else { continue }
+            // A package of this game that cannot be read could be a newer update: never decide without it.
+            if let bad = group.indices.first(where: { group[$0].knownTitle && lists[$0].isEmpty }) {
+                let error = Failure.message(tr("„\(files[bad].lastPathComponent)“ in „\(folder.lastPathComponent)“ kann nicht gelesen werden – bitte zuerst prüfen",
+                                               "“\(files[bad].lastPathComponent)” in “\(folder.lastPathComponent)” cannot be read – please check it first"))
+                report(Check(title: tr("Basisspiel", "Base game"), detail: error.text, passed: false))
+                return .failure(error)
+            }
+            var baseFile: URL?
             var patches: [(url: URL, version: Int)] = []
+            var newest: Int?
             for (index, list) in lists.enumerated() {
-                // Only single-update packages are replaced; anything else in the folder stays.
+                let own = list.filter { SwitchTitleID.baseID(of: $0.titleId) == baseId }
+                if own.contains(where: { $0.type == "Application" && $0.titleId == baseId }), baseFile == nil {
+                    baseFile = files[index]
+                }
+                // Every package counts for the newest version, also one holding base game and update together …
+                for content in own where content.type == "Patch" && content.titleId == update.titleId {
+                    newest = max(newest ?? content.version, content.version)
+                }
+                // … but only packages holding nothing but this update are replaced.
                 if list.count == 1, let only = list.first, only.type == "Patch", only.titleId == update.titleId {
                     patches.append((files[index], only.version))
                 }
             }
-            baseFolders.append((folder, patches))
+            guard let baseFile = baseFile else { continue }
+            baseFolders.append(BaseFolder(folder: folder,
+                                          baseFile: baseFile,
+                                          patches: patches,
+                                          newestPatch: newest,
+                                          isShared: folder == root.standardizedFileURL || folderHoldsOtherTitles(folder, baseId: baseId)))
         }
         guard baseFolders.count == 1, let base = baseFolders.first else {
             let error = Failure.message(baseFolders.isEmpty
@@ -241,7 +271,9 @@ final class UpdateDropManager: ObservableObject {
             report(Check(title: tr("Basisspiel", "Base game"), detail: error.text, passed: false))
             return .failure(error)
         }
-        let gameName = base.folder.lastPathComponent
+        // A folder of its own is named after the game; in a folder shared by several games
+        // (or the drive's top level) the name comes from the base game's file instead.
+        let gameName = base.isShared ? gameName(fromFile: base.baseFile) : base.folder.lastPathComponent
         report(Check(title: tr("Basisspiel vorhanden", "Base game present"), detail: gameName, passed: true))
         if file.deletingLastPathComponent().standardizedFileURL == base.folder {
             let error = Failure.message(tr("Die Datei liegt bereits im Spielordner", "The file is already in the game folder"))
@@ -250,7 +282,7 @@ final class UpdateDropManager: ObservableObject {
         }
 
         // 5. Newer than the updates already there
-        let newest = base.patches.map(\.version).max()
+        let newest = base.newestPatch
         if let newest = newest, update.version <= newest {
             let error = Failure.message(update.version == newest
                 ? tr("Dieses Update (\(versionText(newest))) ist bereits vorhanden", "This update (\(versionText(newest))) is already there")
@@ -284,13 +316,27 @@ final class UpdateDropManager: ObservableObject {
                              sourceSize: size))
     }
 
-    /// Package files under `root` (up to 5 folder levels) whose title ID (file name or ticket) belongs to `baseId`.
-    private static func packageFiles(belongingTo baseId: String, under root: URL, excluding excluded: URL) -> [URL] {
+    private struct BaseFolder {
+        let folder: URL
+        /// The package holding the base game (Application).
+        let baseFile: URL
+        /// Packages holding only this update (replaced on install).
+        let patches: [(url: URL, version: Int)]
+        /// Newest version of this update in any package of the folder.
+        let newestPatch: Int?
+        /// The folder also holds other games, or is the drive's top level.
+        let isShared: Bool
+    }
+
+    /// Package files under `root` (up to 5 folder levels) that may belong to `baseId`: those whose title ID
+    /// (file name or ticket) belongs to it (`knownTitle`), and those whose title ID cannot be told without
+    /// reading the content meta (e.g. an XCI or NSZ named without its ID).
+    private static func packageFiles(belongingTo baseId: String, under root: URL, excluding excluded: URL) -> [(url: URL, knownTitle: Bool)] {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(at: root,
                                              includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
                                              options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-        var result: [URL] = []
+        var result: [(url: URL, knownTitle: Bool)] = []
         let skip = excluded.standardizedFileURL
         for case let url as URL in enumerator {
             if enumerator.level > 5 { enumerator.skipDescendants(); continue }
@@ -303,10 +349,30 @@ final class UpdateDropManager: ObservableObject {
                   let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
                   values.isRegularFile == true, (values.fileSize ?? 0) > 0 else { continue }
             if let tid = GameMetaDetector.detectTitleId(ofPackageFile: url) {
-                if SwitchTitleID.baseID(of: tid) == baseId { result.append(url) }
+                if SwitchTitleID.baseID(of: tid) == baseId { result.append((url, true)) }
+            } else {
+                result.append((url, false))
             }
         }
         return result
+    }
+
+    /// True if the folder directly holds packages of another game (by file name or ticket).
+    private static func folderHoldsOtherTitles(_ folder: URL, baseId: String) -> Bool {
+        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil,
+                                                                    options: [.skipsHiddenFiles])) ?? []
+        return entries.contains { url in
+            guard NXPaths.isPackageFile(url), !url.lastPathComponent.hasPrefix("._"),
+                  let tid = GameMetaDetector.detectTitleId(ofPackageFile: url) else { return false }
+            return SwitchTitleID.baseID(of: tid) != baseId
+        }
+    }
+
+    /// "Game Name [0100…][v0].nsp" → "Game Name"; a name without tags is used as it is.
+    private static func gameName(fromFile url: URL) -> String {
+        let stem = url.deletingPathExtension().lastPathComponent
+        let name = stem.components(separatedBy: " [").first?.trimmingCharacters(in: .whitespaces) ?? ""
+        return name.isEmpty ? stem : name
     }
 
     private static func sameVolume(_ a: URL, _ b: URL) -> Bool {
@@ -324,8 +390,16 @@ final class UpdateDropManager: ObservableObject {
 
     /// Copies (or moves) the update into the game folder and cleans up. `removeSource` moves the dropped
     /// file itself to the Trash afterwards (from the same drive: the file is simply moved and renamed).
-    func install(removeSource: Bool, onFinished: @escaping () -> Void) {
+    /// `buildIsRunning` is checked right before anything is written: a running build may read the files being replaced.
+    func install(removeSource: Bool, buildIsRunning: Bool, onFinished: @escaping () -> Void) {
         guard phase == .review, let plan = plan else { return }
+        guard !buildIsRunning else {
+            resultText = tr("Während ein Build läuft, wird nichts auf dem Laufwerk verändert. Bitte danach erneut versuchen.",
+                            "Nothing on the drive is changed while a build is running. Please try again afterwards.")
+            resultIsError = true
+            phase = .finished
+            return
+        }
         phase = .installing
         progress = 0
         stepText = tr("Update wird kopiert …", "Copying update…")

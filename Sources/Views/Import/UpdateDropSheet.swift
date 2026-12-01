@@ -5,7 +5,14 @@ import SwiftUI
 struct UpdateDropSheet: View {
     @EnvironmentObject private var updateDrop: UpdateDropManager
     @EnvironmentObject private var importManager: ImportBatchManager
+    @EnvironmentObject private var buildManager: BuildManager
+    @EnvironmentObject private var buildMonitor: ActiveBuildMonitor
     @State private var removeSource = true
+
+    /// Batch conversion, single build or a build started in Terminal: any of them may read from the drive.
+    private var buildIsRunning: Bool {
+        importManager.isConverting || buildManager.isRunning || buildMonitor.activeBuild != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -137,12 +144,13 @@ struct UpdateDropSheet: View {
                     .keyboardShortcut(.cancelAction)
                 if updateDrop.plan != nil {
                     Button(tr("Übernehmen", "Add Update")) {
-                        updateDrop.install(removeSource: removeSource) {
+                        updateDrop.install(removeSource: removeSource, buildIsRunning: buildIsRunning) {
                             importManager.scanImportFolder()
                         }
                     }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(importManager.isConverting)
+                    .disabled(buildIsRunning)
+                    .help(buildIsRunning ? tr("Erst nach dem laufenden Build möglich", "Possible once the running build has finished") : "")
                 }
             case .finished:
                 Button(updateDrop.queuedCount > 0 ? tr("Weiter", "Next") : tr("Fertig", "Done")) {
